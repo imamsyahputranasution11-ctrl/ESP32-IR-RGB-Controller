@@ -1,3 +1,14 @@
+/*
+ * ESP32 IR RGB Controller
+ *
+ * Library : IRremote v3.x / v4.x (uses IrReceiver.decodedIRData API)
+ * Board   : ESP32 DevKit
+ *
+ * Note: GPIO 2 is connected to the onboard LED / strapping pin on many ESP32
+ * DevKit boards. If flashing or booting fails with the IR receiver attached,
+ * reassign IR_PIN to another suitable GPIO (e.g., GPIO 4 or GPIO 15).
+ */
+
 #include <IRremote.h>
 
 #define IR_PIN    2
@@ -6,9 +17,25 @@
 #define GREEN_PIN 26
 #define BLUE_PIN  27
 
+const unsigned long AUTO_INTERVAL_MS = 1000;
+
 bool autoMode = false;
 unsigned long previousMillis = 0;
 int colorIndex = 0;
+
+void showAutoColor(int index) {
+  switch (index) {
+    case 0:
+      setColor(true, false, false);
+      break;
+    case 1:
+      setColor(false, true, false);
+      break;
+    case 2:
+      setColor(false, false, true);
+      break;
+  }
+}
 
 void setup() {
   Serial.begin(115200);
@@ -23,89 +50,69 @@ void setup() {
 }
 
 void loop() {
-
   if (IrReceiver.decode()) {
-
     uint32_t code = IrReceiver.decodedIRData.decodedRawData;
 
     Serial.print("HEX : ");
     Serial.println(code, HEX);
 
-    autoMode = false;
-
+    // Only change autoMode when a recognized button is received so
+    // noise or repeat frames (0x0) do not interrupt auto mode.
     switch (code) {
-
-      case 0xF20DFF00:      // Tombol 0
+      case 0xF20DFF00:      // Button 0: Off
+        autoMode = false;
         allOff();
         Serial.println("OFF");
         break;
 
-      case 0xF30CFF00:      // Tombol 1
-        setColor(255,0,0);
+      case 0xF30CFF00:      // Button 1: Red
+        autoMode = false;
+        setColor(true, false, false);
         Serial.println("RED");
         break;
 
-      case 0xE718FF00:      // Tombol 2
-        setColor(0,255,0);
+      case 0xE718FF00:      // Button 2: Green
+        autoMode = false;
+        setColor(false, true, false);
         Serial.println("GREEN");
         break;
 
-      case 0xA15EFF00:      // Tombol 3
-        setColor(0,0,255);
+      case 0xA15EFF00:      // Button 3: Blue
+        autoMode = false;
+        setColor(false, false, true);
         Serial.println("BLUE");
         break;
 
-      case 0xF708FF00:      // Tombol 4
+      case 0xF708FF00:      // Button 4: Auto RGB cycle
         autoMode = true;
+        colorIndex = 0;
+        previousMillis = millis();
+        showAutoColor(colorIndex);
+        colorIndex = 1;
         Serial.println("AUTO RGB");
+        break;
+
+      default:
         break;
     }
 
     IrReceiver.resume();
   }
 
-  if (autoMode) {
-
-    if (millis() - previousMillis >= 1000) {
-
-      previousMillis = millis();
-
-      switch (colorIndex) {
-
-        case 0:
-          setColor(255,0,0);
-          break;
-
-        case 1:
-          setColor(0,255,0);
-          break;
-
-        case 2:
-          setColor(0,0,255);
-          break;
-      }
-
-      colorIndex++;
-
-      if (colorIndex > 2)
-        colorIndex = 0;
-    }
+  if (autoMode && (millis() - previousMillis >= AUTO_INTERVAL_MS)) {
+    previousMillis = millis();
+    showAutoColor(colorIndex);
+    colorIndex = (colorIndex + 1) % 3;
   }
-
 }
 
-void setColor(int r, int g, int b) {
-
-  digitalWrite(RED_PIN, r > 0);
-  digitalWrite(GREEN_PIN, g > 0);
-  digitalWrite(BLUE_PIN, b > 0);
-
+// Digital on/off control (replace with analogWrite/ledcWrite for PWM dimming)
+void setColor(bool r, bool g, bool b) {
+  digitalWrite(RED_PIN, r ? HIGH : LOW);
+  digitalWrite(GREEN_PIN, g ? HIGH : LOW);
+  digitalWrite(BLUE_PIN, b ? HIGH : LOW);
 }
 
 void allOff() {
-
-  digitalWrite(RED_PIN, LOW);
-  digitalWrite(GREEN_PIN, LOW);
-  digitalWrite(BLUE_PIN, LOW);
-
+  setColor(false, false, false);
 }
